@@ -31,11 +31,11 @@ class ComicProvider:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []
 
-    def generate(self, prompt: str, orientation: str) -> GeneratedImage:
+    def generate(self, prompt: str, orientation: str, model: str = "gpt-image-2") -> GeneratedImage:
         self.calls.append((prompt, orientation))
         return GeneratedImage(make_color_page(len(self.calls)), f"req-comic-{len(self.calls)}")
 
-    def edit(self, source_path: Path, prompt: str, orientation: str) -> GeneratedImage:
+    def edit(self, source_path: Path, prompt: str, orientation: str, model: str = "gpt-image-2") -> GeneratedImage:
         return self.generate(prompt, orientation)
 
 

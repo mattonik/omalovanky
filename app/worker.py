@@ -7,7 +7,7 @@ from PIL import Image
 from .image_provider import ImageProvider
 from .image_processing import ColoringProcessor, ComicProcessor
 from .prompting import build_color_preview_prompt, build_image_prompt, build_line_art_edit_prompt, generation_page_prompts
-from .schemas import GenerationRequest
+from .schemas import ComicRequest, GenerationRequest
 from .storage import Storage
 
 
@@ -88,7 +88,7 @@ class GenerationWorker:
                             saved.verify()
                     except (OSError, ValueError):
                         self.storage.set_generation_phase(generation_id, "generating")
-                        edited = self.image_provider.edit(source_path=original, prompt=build_line_art_edit_prompt(request), orientation=request.orientation)
+                        edited = self.image_provider.edit(source_path=original, prompt=build_line_art_edit_prompt(request), orientation=request.orientation, model=request.image_model)
                         source_path.write_bytes(edited.content)
                         provider_request_id = edited.request_id or provider_request_id
                 else:
@@ -97,7 +97,7 @@ class GenerationWorker:
                             saved.verify()
                     except (OSError, ValueError):
                         self.storage.set_generation_phase(generation_id, "generating")
-                        generated = self.image_provider.generate(page_prompts[page_number - 1], request.orientation)
+                        generated = self.image_provider.generate(page_prompts[page_number - 1], request.orientation, request.image_model)
                         source_path.write_bytes(generated.content)
                         provider_request_id = generated.request_id or provider_request_id
                 if request.generation_mode == "color_first":
@@ -110,7 +110,7 @@ class GenerationWorker:
                     processed = self.processor.process(generation_id=prefix, source_path=source_path, output_dir=self.colorings_dir, orientation=request.orientation)
                 except Exception:
                     edited_source_path = self.colorings_dir / f"{prefix}-fallback-lineart.png"
-                    edited = self.image_provider.edit(source_path=source_path, prompt=build_line_art_edit_prompt(request), orientation=request.orientation)
+                    edited = self.image_provider.edit(source_path=source_path, prompt=build_line_art_edit_prompt(request), orientation=request.orientation, model=request.image_model)
                     edited_source_path.write_bytes(edited.content)
                     provider_request_id = edited.request_id or provider_request_id
                     processed = self.processor.process(generation_id=prefix, source_path=edited_source_path, output_dir=self.colorings_dir, orientation=request.orientation)
@@ -140,6 +140,7 @@ class GenerationWorker:
     def _process_comic(self, comic: dict) -> bool:
         comic_id = int(comic["id"])
         try:
+            request = ComicRequest.model_validate(comic["request"])
             self.storage.set_comic_phase(comic_id, "processing")
             comic_dir = self.colorings_dir / f"comic-{comic_id}"
             comic_dir.mkdir(parents=True, exist_ok=True)
@@ -150,7 +151,7 @@ class GenerationWorker:
                 color_path = comic_dir / f"page-{page_number}-color.png"
                 line_art_path = comic_dir / f"page-{page_number}-line-art.png"
                 if not color_path.is_file():
-                    generated = self.image_provider.generate(page["prompt"], "landscape")
+                    generated = self.image_provider.generate(page["prompt"], "landscape", request.image_model)
                     color_path.write_bytes(generated.content)
                     provider_request_id = generated.request_id
                 else:
@@ -197,7 +198,16 @@ class GenerationWorker:
     def _friendly_error(error: Exception) -> str:
         code = getattr(error, "code", None)
         if code == "moderation_blocked":
-            return "Poskytovateľ odmietol zadanie (moderation_blocked). Dôvod nie je známy; skúste všeobecné postavy alebo upravte vlastný nápad."
+            body = getattr(error, "body", None)
+            details = body.get("moderation_details") if isinstance(body, dict) else None
+            stage = details.get("moderation_stage") if isinstance(details, dict) else None
+            message = {
+                "input": "Poskytovateľ odmietol zadanie pri kontrole vstupu.",
+                "output": "Poskytovateľ odmietol vytvorený obrázok pri kontrole výstupu.",
+            }.get(stage, "Poskytovateľ odmietol požiadavku alebo výsledný obrázok.")
+            request_id = getattr(error, "request_id", None)
+            return (message + " Presný dôvod nie je známy. Skúste znova, použite všeobecné postavy alebo upravte zadanie."
+                    + (f" ID požiadavky: {request_id}." if request_id else ""))
         status_code = getattr(error, "status_code", None)
         if status_code == 429:
             return "OpenAI limit je momentálne vyčerpaný. Skúste to neskôr."

@@ -8,12 +8,14 @@ from .catalog import ACTION_BY_ID, CHARACTER_BY_ID, SCENE_BY_ID, WORLD_BY_ID
 
 Orientation = Literal["portrait", "landscape"]
 GenerationMode = Literal["line_art_direct", "color_first"]
+ImageModel = Literal["gpt-image-2", "gpt-image-2.5-sunburst", "gpt-image-1.5"]
 Complexity = Literal["simple", "medium", "detailed"]
 ComicStoryType = Literal["trip", "rescue", "race", "surprise", "calm_day"]
 ComicPrimaryMode = Literal["line_art", "color"]
 
 
 class GenerationRequest(BaseModel):
+    image_model: ImageModel = "gpt-image-2"
     generic_characters: bool = False
     page_count: int = Field(default=1, ge=1, le=6)
     complexity: Complexity = "simple"
@@ -100,6 +102,7 @@ class GenerationStatus(BaseModel):
 
 
 class ComicRequest(BaseModel):
+    image_model: ImageModel = "gpt-image-2"
     generic_characters: bool = False
     worlds: list[str] = Field(default_factory=list, max_length=4)
     characters: list[str] = Field(default_factory=list, max_length=4)

@@ -7,7 +7,7 @@ from typing import Protocol
 
 from openai import OpenAI
 
-from .schemas import Orientation
+from .schemas import ImageModel, Orientation
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,9 +17,9 @@ class GeneratedImage:
 
 
 class ImageProvider(Protocol):
-    def generate(self, prompt: str, orientation: Orientation) -> GeneratedImage: ...
+    def generate(self, prompt: str, orientation: Orientation, model: ImageModel) -> GeneratedImage: ...
 
-    def edit(self, source_path: Path, prompt: str, orientation: Orientation) -> GeneratedImage: ...
+    def edit(self, source_path: Path, prompt: str, orientation: Orientation, model: ImageModel) -> GeneratedImage: ...
 
 
 class OpenAIImageProvider:
@@ -32,18 +32,18 @@ class OpenAIImageProvider:
             raise RuntimeError("Premenná OPENAI_API_KEY nie je nastavená.")
         return api_key
 
-    def generate(self, prompt: str, orientation: Orientation) -> GeneratedImage:
+    def generate(self, prompt: str, orientation: Orientation, model: ImageModel = "gpt-image-2") -> GeneratedImage:
         client = OpenAI(api_key=self._read_api_key())
         size = "1024x1536" if orientation == "portrait" else "1536x1024"
         result = client.images.generate(
-            model="gpt-image-2.5-sunburst",
+            model=model,
             prompt=prompt,
             n=1,
             size=size,
             quality="medium",
             output_format="png",
             background="opaque",
-            moderation="auto",
+            moderation="low",
         )
         if not result.data or not result.data[0].b64_json:
             raise RuntimeError("OpenAI nevrátil dáta obrázka.")
@@ -52,12 +52,12 @@ class OpenAIImageProvider:
             request_id=getattr(result, "_request_id", None),
         )
 
-    def edit(self, source_path: Path, prompt: str, orientation: Orientation) -> GeneratedImage:
+    def edit(self, source_path: Path, prompt: str, orientation: Orientation, model: ImageModel = "gpt-image-2") -> GeneratedImage:
         client = OpenAI(api_key=self._read_api_key())
         size = "1024x1536" if orientation == "portrait" else "1536x1024"
         with source_path.open("rb") as source_file:
             result = client.images.edit(
-                model="gpt-image-2.5-sunburst",
+                model=model,
                 image=source_file,
                 prompt=prompt,
                 n=1,

@@ -49,7 +49,7 @@ def test_processor_creates_a4_png_and_pdf_in_both_orientations(tmp_path: Path) -
 
 def test_download_print_and_recent_endpoints(tmp_path: Path) -> None:
     class Provider:
-        def generate(self, prompt: str, orientation: str) -> GeneratedImage:
+        def generate(self, prompt: str, orientation: str, model: str = "gpt-image-2") -> GeneratedImage:
             buffer = io.BytesIO()
             if "full-color" in prompt:
                 image = Image.new("RGB", (320, 420), "white")
@@ -62,7 +62,7 @@ def test_download_print_and_recent_endpoints(tmp_path: Path) -> None:
             image.save(buffer, format="PNG")
             return GeneratedImage(buffer.getvalue(), "req-output")
 
-        def edit(self, source_path: Path, prompt: str, orientation: str) -> GeneratedImage:
+        def edit(self, source_path: Path, prompt: str, orientation: str, model: str = "gpt-image-2") -> GeneratedImage:
             return self.generate(prompt, orientation)
 
     settings = Settings(

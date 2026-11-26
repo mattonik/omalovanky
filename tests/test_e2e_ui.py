@@ -27,10 +27,10 @@ class FixtureImageProvider:
     def __init__(self, fixture_path: Path) -> None:
         self.fixture_path = fixture_path
 
-    def generate(self, prompt: str, orientation: str) -> GeneratedImage:
+    def generate(self, prompt: str, orientation: str, model: str = "gpt-image-2") -> GeneratedImage:
         return GeneratedImage(self.fixture_path.read_bytes(), "req-e2e-fixture")
 
-    def edit(self, source_path: Path, prompt: str, orientation: str) -> GeneratedImage:
+    def edit(self, source_path: Path, prompt: str, orientation: str, model: str = "gpt-image-2") -> GeneratedImage:
         return GeneratedImage(self.fixture_path.read_bytes(), "req-e2e-edit")
 
 
@@ -233,12 +233,19 @@ def test_generation_failure_returns_to_builder_without_unhandled_rejection(live_
         page.route("**/api/generations/**", mock_generation)
         page.goto(live_app, wait_until="networkidle")
         page.get_by_role("button", name="Bleskový McQueen").click()
+        assert page.get_by_label("Model obrázka").input_value() == "gpt-image-2"
+        assert page.get_by_label("Model obrázka").locator("option[value='gpt-image-1.5']").count() == 1
         page.get_by_role("button", name="Vytvoriť omaľovánku").click()
 
         page.locator("#formError").wait_for(state="visible", timeout=5000)
         assert "generátor odmietol" in page.locator("#formError").inner_text()
         assert page.locator("#loadingOverlay").is_hidden()
         assert page.locator("#builderView").is_visible()
+        assert page.get_by_role("button", name="Skúsiť s gpt-image-2.5-sunburst").is_visible()
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_response(lambda response: response.url.endswith("/api/generations") and response.request.method == "POST"):
+            page.get_by_role("button", name="Skúsiť s gpt-image-1.5").click()
+        assert submissions[-1]["image_model"] == "gpt-image-1.5"
         page.get_by_role("button", name="Skúsiť so všeobecnými postavami").click()
         assert submissions[-1]["generic_characters"] is True
         assert submissions[-1]["characters"] == ["lightning-mcqueen"]

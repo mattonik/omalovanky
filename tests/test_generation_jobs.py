@@ -7,6 +7,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 from PIL import Image
+import httpx
+from openai import BadRequestError
 
 from app.config import Settings
 from app.image_processing import ColoringProcessor
@@ -43,16 +45,32 @@ class FakeImageProvider:
         self.color_content = make_color_png_bytes()
         self.generate_calls: list[tuple[str, str]] = []
         self.edit_calls: list[tuple[str, str]] = []
+        self.models: list[str] = []
 
-    def generate(self, prompt: str, orientation: str) -> GeneratedImage:
+    def generate(self, prompt: str, orientation: str, model: str = "gpt-image-2") -> GeneratedImage:
+        self.models.append(model)
         self.generate_calls.append((prompt, orientation))
         payload = self.color_content if "full-color" in prompt else self.content
         request_id = "req-test-123-color" if payload is self.color_content else "req-test-123"
         return GeneratedImage(payload, request_id=request_id)
 
-    def edit(self, source_path: Path, prompt: str, orientation: str) -> GeneratedImage:
+    def edit(self, source_path: Path, prompt: str, orientation: str, model: str = "gpt-image-2") -> GeneratedImage:
+        self.models.append(model)
         self.edit_calls.append((prompt, orientation))
         return GeneratedImage(self.content, request_id="req-test-123-edit")
+
+
+def test_moderation_error_reports_stage_and_request_id() -> None:
+    request = httpx.Request("POST", "https://api.openai.com/v1/images/generations")
+    response = httpx.Response(400, request=request, headers={"x-request-id": "req-test"})
+    error = BadRequestError("blocked", response=response, body={
+        "code": "moderation_blocked", "moderation_details": {"moderation_stage": "output"},
+    })
+    message = GenerationWorker._friendly_error(error)
+    assert "obrázok pri kontrole výstupu" in message
+    assert "req-test" in message
+    error.body = {"code": "moderation_blocked"}
+    assert "Presný dôvod nie je známy" in GenerationWorker._friendly_error(error)
 
 
 def make_settings(tmp_path: Path) -> Settings:
@@ -85,6 +103,18 @@ def test_api_allows_second_generation_to_queue(tmp_path: Path) -> None:
     assert first.json()["status"] == "queued"
     assert second.status_code == 202
     assert second.json()["status"] == "queued"
+
+
+def test_selected_model_is_used_by_worker_and_invalid_models_are_rejected(tmp_path: Path) -> None:
+    provider = FakeImageProvider()
+    app = create_app(make_settings(tmp_path), image_provider=provider, start_worker=False)
+    with TestClient(app) as client:
+        assert client.post("/api/generations", json=valid_payload() | {"image_model": "unknown"}).status_code == 422
+        queued = client.post("/api/generations", json=valid_payload() | {"image_model": "gpt-image-1.5"})
+        assert queued.status_code == 202
+        assert app.state.services.worker.process_one()
+        assert client.get(f"/api/generations/{queued.json()['id']}").json()["request"]["image_model"] == "gpt-image-1.5"
+        assert provider.models == ["gpt-image-1.5"]
 
 
 def test_queue_limit_and_password(tmp_path: Path) -> None:
@@ -136,11 +166,12 @@ def test_multiple_pages_generate_one_pdf_and_reuse_completed_source(tmp_path: Pa
         status = client.get(f"/api/generations/{job['id']}").json()
         assert len(status["pages"]) == 2
         assert client.get(status["pages"][1]["color_url"]).status_code == 200
-        queued = client.post(f"/api/generations/{job['id']}/coloring")
+        queued = client.post(f"/api/generations/{job['id']}/coloring?image_model=gpt-image-2.5-sunburst")
         assert queued.status_code == 202
         assert worker.process_one()
         converted = client.get(f"/api/generations/{queued.json()['id']}").json()
         assert len(provider.edit_calls) == 2
+        assert provider.models == ["gpt-image-2", "gpt-image-2.5-sunburst", "gpt-image-2.5-sunburst"]
         assert len(provider.generate_calls) == 1
         assert len(re.findall(rb"/Type\s*/Page\b", client.get(converted["pdf_url"]).content)) == 2
 

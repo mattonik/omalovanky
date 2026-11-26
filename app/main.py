@@ -18,7 +18,7 @@ from .config import Settings, settings
 from .image_provider import ImageProvider, OpenAIImageProvider
 from .image_processing import COMIC_PAGE_COUNT, ColoringProcessor, ComicProcessor
 from .prompting import build_color_preview_prompt, build_comic_page_prompts, build_image_prompt, generation_page_prompts
-from .schemas import ComicPageStatus, ComicRequest, ComicStatus, GenerationRequest, GenerationStatus
+from .schemas import ComicPageStatus, ComicRequest, ComicStatus, GenerationRequest, GenerationStatus, ImageModel
 from .storage import ComicNotFoundError, GenerationNotFoundError, QueueFullError, Storage
 from .worker import GenerationWorker
 
@@ -146,11 +146,11 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/generations/{generation_id}/coloring", response_model=GenerationStatus, status_code=status.HTTP_202_ACCEPTED)
-    def create_coloring_from_color(generation_id: int):
+    def create_coloring_from_color(generation_id: int, image_model: ImageModel | None = None):
         item = require_completed_generation(storage, generation_id)
         if not item["color_path"]:
             raise HTTPException(status_code=400, detail="Farebná verzia nie je k dispozícii.")
-        request = GenerationRequest.model_validate(item["request"]).model_copy(update={"generation_mode": "line_art_direct"})
+        request = GenerationRequest.model_validate(item["request"]).model_copy(update={"generation_mode": "line_art_direct", **({"image_model": image_model} if image_model else {})})
         try:
             result = storage.create_generation(request, build_image_prompt(request), source_generation_id=generation_id)
         except QueueFullError as exc:

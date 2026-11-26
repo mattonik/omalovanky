@@ -7,7 +7,7 @@ Súkromný rodinný generátor jednoduchých omaľovánok pre deti vo veku 3–5
 - 1–4 postavy v jednej scéne, alebo len samotná téma bez postáv
 - orientácia A4 na výšku aj na šírku
 - vlastný opis scény do 300 znakov
-- OpenAI Image API (`gpt-image-2`, stredná kvalita)
+- OpenAI Image API (`gpt-image-2`, `gpt-image-2.5-sunburst` alebo `gpt-image-1.5`, stredná kvalita)
 - čistý čiernobiely PNG pri 300 DPI a A4 PDF
 - samostatný farebný PNG ako vzor pre vyfarbovanie
 - komiksová A4 mini-zine knižka s obálkou, 6 beztextovými scénami a zadnou stranou
@@ -129,6 +129,8 @@ docker image prune -f
 - `GET /comics/{id}/pages/{page}/line-art.png`
 
 Predvolený režim je `Priama omaľovánka`. Táto vetva ide cez jednu generáciu do OpenAI a potom sa lokálne rasterizuje na čiernobielu A4 stránku. Režim `Farebný základ` vytvorí farebný obrázok. Omaľovánku z neho vytvorí samostatná úloha pomocou OpenAI `images.edit` iba na požiadanie.
+
+Predvolený model je `gpt-image-2`; iný model možno vybrať v nastaveniach alebo pri opakovaní neúspešnej úlohy. Generovanie používa `moderation=low`, ktoré moderovanie nevypína. Úpravy obrázkov používajú moderovanie poskytovateľa; API pre úpravy toto nastavenie nepodporuje. Opakovanie vytvorí novú platenú úlohu.
 
 Príklad zadania:
 

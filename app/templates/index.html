@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#ffffff" />
     <title>Čarovné omaľovánky</title>
     <link rel="icon" href="/static/assets/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/static/style.css?v=20261028g" />
+    <link rel="stylesheet" href="/static/style.css?v=20261126a" />
   </head>
   <body>
     <header class="app-header">
@@ -186,6 +186,14 @@
           </details>
 
           <section class="generation-bar" id="generationSettings" tabindex="-1" aria-label="Nastavenia generovania">
+            <div class="setting-group">
+              <label class="setting-label" for="imageModel">Model obrázka</label>
+              <select id="imageModel" name="image_model">
+                <option value="gpt-image-2">GPT Image 2</option>
+                <option value="gpt-image-2.5-sunburst">GPT Image 2.5 Sunburst</option>
+                <option value="gpt-image-1.5">GPT Image 1.5</option>
+              </select>
+            </div>
             <div class="setting-group" id="paperSetting">
               <span class="setting-label">Papier</span>
               <div class="segmented-control" id="orientationControl">
@@ -295,6 +303,6 @@
     </div>
 
     <script id="catalogData" type="application/json">{{ catalog | tojson }}</script>
-    <script type="module" src="/static/app.js?v=20261028i"></script>
+    <script type="module" src="/static/app.js?v=20261126b"></script>
   </body>
 </html>

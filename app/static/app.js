@@ -205,6 +205,7 @@ const selectedWorlds = () => [...new Set([...state.characters]
   .filter(Boolean))];
 
 const requestPayload = () => ({
+  image_model: document.querySelector("#imageModel").value,
   page_count: state.pageCount,
   complexity: state.complexity,
   generic_characters: state.genericCharacters,
@@ -229,6 +230,7 @@ document.querySelector("#jobIndicator").addEventListener("click", () => {
 });
 
 const comicPayload = () => ({
+  image_model: document.querySelector("#imageModel").value,
   generic_characters: state.genericCharacters,
   worlds: selectedWorlds(),
   characters: [...state.characters],
@@ -373,6 +375,39 @@ function renderJobs() {
       error.className = "job-error";
       error.textContent = job.error;
       card.append(error);
+      if (data.request) {
+        const errorText = document.createElement("small");
+        errorText.className = "job-error";
+        for (const option of document.querySelector("#imageModel").options) {
+          const otherModel = option.value;
+          if (otherModel === data.request.image_model) continue;
+          const retryModel = document.createElement("button");
+          retryModel.type = "button";
+          retryModel.textContent = `Skúsiť s ${otherModel}`;
+          retryModel.addEventListener("click", async () => {
+            if (!window.confirm(`Vytvoriť novú platenú úlohu s modelom ${otherModel}?`)) return;
+            retryModel.disabled = true;
+            try {
+              const url = data.source_generation_id
+                ? `/api/generations/${data.source_generation_id}/coloring?image_model=${encodeURIComponent(otherModel)}`
+                : job.kind === "comic" ? "/api/comics" : "/api/generations";
+              const options = data.source_generation_id
+                ? { method: "POST" }
+                : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...data.request, image_model: otherModel }) };
+              const response = await fetch(url, options);
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.detail?.message || result.detail || "Úlohu sa nepodarilo spustiť.");
+              trackJob({ id: result.id, kind: job.kind });
+            } catch (error) {
+              errorText.textContent = error.message;
+            } finally {
+              retryModel.disabled = false;
+            }
+          });
+          card.append(retryModel);
+        }
+        card.append(errorText);
+      }
       if (data.source_generation_id) {
         const retry = document.createElement("button");
         retry.type = "button";
@@ -537,6 +572,7 @@ function showBuilder() {
 
 function restoreCurrent() {
   const request = state.current.request;
+  document.querySelector("#imageModel").value = request.image_model || "gpt-image-2";
   state.genericCharacters = request.generic_characters || false;
   state.creationMode = state.currentIsComic ? "comic" : "coloring";
   state.characters = new Set(request.characters);
